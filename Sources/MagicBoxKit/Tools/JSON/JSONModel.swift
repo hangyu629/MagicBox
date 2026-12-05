@@ -11,6 +11,9 @@ import Observation
         }
     }
     private(set) var revision = 0
+    /// 随校验在后台算好，状态栏不必每次遍历全文。
+    private(set) var lineCount = 0
+    private(set) var byteCount = 0
     /// nil 表示空内容或仍在解析。
     private(set) var document: Result<JSONNode, JSONParseError>?
 
@@ -35,9 +38,13 @@ import Observation
     func validate() async {
         let (current, source) = (revision, text)
         guard !source.isEmpty else { return }
-        let result = await Task.detached(priority: .userInitiated) {
-            Result { () throws(JSONParseError) in try JSONParser.parse(source) }
+        let (result, lines, bytes) = await Task.detached(priority: .userInitiated) {
+            (Result { () throws(JSONParseError) in try JSONParser.parse(source) },
+             source.utf8.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 },
+             source.utf8.count)
         }.value
+        guard current == revision else { return }
+        (lineCount, byteCount) = (lines, bytes)
         apply(result, for: current)
     }
 

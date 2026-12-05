@@ -24,6 +24,23 @@ import Testing
         #expect(model.text == #"{"a":1}"#)
     }
 
+    @Test func largePasteUndoesToRawThenToPrevious() async {
+        let (editor, model) = makeEditor()
+        editor.undoManager.groupsByEvent = false
+        let raw = "[" + Array(repeating: "12345", count: 30_000).joined(separator: ",") + "]"
+        await editor.paste(raw).value
+        #expect(editor.textView.string.hasPrefix("[\n  12345,\n"))
+        #expect(model.text == editor.textView.string)
+        #expect(editor.textView.isEditable)
+        editor.undoManager.undo()
+        #expect(model.text == raw)
+        editor.undoManager.undo()
+        #expect(model.text == "")
+        editor.undoManager.redo()
+        editor.undoManager.redo()
+        #expect(model.text.hasPrefix("[\n  12345,\n"))
+    }
+
     @Test func partialPasteIsNotReformatted() async {
         let (editor, _) = makeEditor("[]")
         editor.textView.setSelectedRange(NSRange(location: 1, length: 0))
@@ -45,6 +62,12 @@ import Testing
         #expect(!view.isAutomaticSpellingCorrectionEnabled)
         #expect(!view.smartInsertDeleteEnabled)
         #expect(!view.isRichText)
+    }
+
+    @Test func canonicallyEquivalentEditIsStillRecorded() {
+        let (editor, model) = makeEditor("\"\u{E9}\"")
+        editor.textView.insertText("e\u{301}", replacementRange: NSRange(location: 1, length: 1))
+        #expect(Array(model.text.utf16) == Array("\"e\u{301}\"".utf16))
     }
 
     @Test func highlightSkippedWhileComposing() async {

@@ -61,11 +61,60 @@ import JSONCore
     func paste(_ string: String) -> Task<Void, Never> {
         let auto = JSONModel.shouldAutoFormat(existing: textView.string, selection: textView.selectedRange())
         let range = auto ? NSRange(location: 0, length: textView.string.utf16.count) : textView.selectedRange()
+        if auto, string.utf8.count > Self.largePaste { return pasteLarge(string) }
         replace(range, with: string)
         guard auto else { return Task {} }
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
         return transform { JSONFormatter.format($0, indent: $1) }
+    }
+
+    private static let largePaste = 100_000
+
+    /// 大内容不能先把原文放进视图：超长单行的排版很慢。
+    /// 先在后台格式化，只显示结果，原文记在撤销记录里（⌘Z 一次回到原文）。
+    private func pasteLarge(_ raw: String) -> Task<Void, Never> {
+        let indent = model.indent
+        textView.isEditable = false
+        return Task {
+            let formatted = await Task.detached(priority: .userInitiated) {
+                (try? JSONParser.parse(raw)).map { JSONFormatter.format($0, indent: indent) }
+            }.value
+            textView.isEditable = true
+            guard let formatted, formatted != raw else {
+                replace(NSRange(location: 0, length: textView.string.utf16.count), with: raw)
+                return
+            }
+            textView.breakUndoCoalescing()
+            let grouped = undoManager.groupsByEvent
+            if undoManager.groupingLevel == 0 { undoManager.groupsByEvent = false }
+            let previous = textView.string
+            // 第一步撤销记录“之前 → 原文”，第二步“原文 → 结果”
+            undoManager.beginUndoGrouping()
+            registerRestore(previous, redo: raw)
+            undoManager.endUndoGrouping()
+            undoManager.beginUndoGrouping()
+            registerRestore(raw, redo: formatted)
+            undoManager.endUndoGrouping()
+            undoManager.groupsByEvent = grouped
+            setWholeText(formatted)
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+        }
+    }
+
+    private func registerRestore(_ target: String, redo: String) {
+        undoManager.registerUndo(withTarget: self) { editor in
+            MainActor.assumeIsolated {
+                editor.registerRestore(redo, redo: target)
+                editor.setWholeText(target)
+            }
+        }
+    }
+
+    private func setWholeText(_ string: String) {
+        textView.textStorage?.setAttributedString(
+            NSAttributedString(string: string, attributes: CodeTextView.baseAttributes))
+        sync()
     }
 
     /// 在后台解析并改写全文；期间内容变化则放弃。非法内容不动。
@@ -97,9 +146,14 @@ import JSONCore
 
     private func sync() {
         // 输入法组字中不打扰
-        guard !textView.hasMarkedText(), textView.string != model.text else { return }
+        guard !textView.hasMarkedText() else { return }
+        // 转成原生字符串并逐字节比较：String 的 == 做 Unicode 归一化，又慢又会漏掉改动
+        // 整块转码比逐字符桥接快得多
+        let data = textView.textStorage?.mutableString.data(using: String.Encoding.utf8.rawValue) ?? Data()
+        let current = String(decoding: data, as: UTF8.self)
+        guard !current.utf8.elementsEqual(model.text.utf8) else { return }
         folding.unfoldAll()
-        model.text = textView.string
+        model.text = current
         tokens = []
         errorOffset = nil
         updateLineStarts()
@@ -141,8 +195,11 @@ import JSONCore
 
     private func updateLineStarts() {
         var starts = [0]
-        for (offset, unit) in textView.string.utf16.enumerated() where unit == 0x0A {
-            starts.append(offset + 1)
+        var offset = 0
+        for byte in model.text.utf8 {
+            // 按首字节累计 UTF-16 偏移：四字节字符占两个单位，续字节不占
+            if byte & 0xC0 != 0x80 { offset += byte >= 0xF0 ? 2 : 1 }
+            if byte == 0x0A { starts.append(offset) }
         }
         lineStarts = starts
         ruler?.updateThickness()

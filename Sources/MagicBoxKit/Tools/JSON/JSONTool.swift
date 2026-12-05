@@ -90,8 +90,7 @@ import SwiftUI
             let blank = model.text.allSatisfy(\.isWhitespace)
             return blank ? nil : ToolStatus(isError: false, text: "处理中…")
         case .success:
-            let lines = model.text.utf16.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 }
-            return ToolStatus(isError: false, text: "有效的 JSON · \(lines) 行 · \(Self.size(model.text.utf8.count))")
+            return ToolStatus(isError: false, text: "有效的 JSON · \(model.lineCount) 行 · \(Self.size(model.byteCount))")
         case .failure(let error):
             return ToolStatus(isError: true, text: "第 \(error.line) 行第 \(error.column) 列：\(error.message)") { [weak self] in
                 self?.editor.jump(to: error.offset)
