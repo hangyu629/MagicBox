@@ -8,7 +8,12 @@ import SwiftUI
     let symbol = "curlybraces"
     let keywords = ["json", "格式化", "压缩", "format", "minify"]
 
+    enum Mode { case text, tree }
+
     let model: JSONModel
+    private(set) var mode = Mode.text
+    private(set) var tree: TreeModel?
+    var selectedRow: String?
     private(set) var justCopied = false
     @ObservationIgnored private(set) lazy var editor = EditorController(model: model)
 
@@ -28,7 +33,41 @@ import SwiftUI
 
     func makeView() -> AnyView { AnyView(JSONView(tool: self)) }
 
+    /// 结构视图只在内容合法时可进。
+    func show(_ new: Mode) {
+        if new == .tree {
+            guard let root = model.root else { return }
+            tree = TreeModel(root: root)
+            selectedRow = nil
+        }
+        mode = new
+    }
+
+    func toggle(_ id: String) { tree?.toggle(id) }
+
+    private var selection: TreeRow? {
+        mode == .tree ? tree?.rows.first { $0.id == selectedRow } : nil
+    }
+
     var actions: [ToolAction] {
+        let copy = ToolAction(id: "copy", title: justCopied ? "已复制 ✓" : "复制 ⌘↩",
+                              shortcut: KeyboardShortcut(.return, modifiers: .command),
+                              isEnabled: !model.text.isEmpty) { [weak self] in
+            guard let self else { return }
+            self.copy(self.model.text)
+        }
+        if mode == .tree {
+            let row = selection
+            return [
+                ToolAction(id: "copyPath", title: "复制路径", isEnabled: row != nil) { [weak self] in
+                    if let row { self?.copy(row.path) }
+                },
+                ToolAction(id: "copyValue", title: "复制值", isEnabled: row != nil) { [weak self] in
+                    if let row { self?.copy(self?.tree?.valueText(row.id) ?? "") }
+                },
+                copy,
+            ]
+        }
         let valid = model.root != nil
         return [
             ToolAction(id: "format", title: "格式化",
@@ -39,15 +78,13 @@ import SwiftUI
                        shortcut: KeyboardShortcut("m", modifiers: [.command, .shift]), isEnabled: valid) { [weak self] in
                 self?.editor.transform { node, _ in JSONFormatter.minify(node) }
             },
-            ToolAction(id: "copy", title: justCopied ? "已复制 ✓" : "复制 ⌘↩",
-                       shortcut: KeyboardShortcut(.return, modifiers: .command), isEnabled: !model.text.isEmpty) { [weak self] in
-                self?.copyAll()
-            },
+            copy,
         ]
     }
 
     var status: ToolStatus? {
         guard !model.text.isEmpty else { return nil }
+        if let selection { return ToolStatus(isError: false, text: "路径 \(selection.path)") }
         switch model.document {
         case nil:
             let blank = model.text.allSatisfy(\.isWhitespace)
@@ -68,9 +105,9 @@ import SwiftUI
         else { String(format: "%.1f MB", Double(bytes) / 1_048_576) }
     }
 
-    private func copyAll() {
+    func copy(_ string: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(model.text, forType: .string)
+        NSPasteboard.general.setString(string, forType: .string)
         justCopied = true
         Task {
             try? await Task.sleep(for: .milliseconds(1200))

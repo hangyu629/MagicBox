@@ -9,9 +9,11 @@ struct StatusBar: View {
                 Circle()
                     .fill(status.isError ? Color.red : Color.green)
                     .frame(width: 7, height: 7)
-                Button(status.text) { status.onClick?() }
-                    .buttonStyle(.plain)
-                    .disabled(status.onClick == nil)
+                if let onClick = status.onClick {
+                    Button(status.text, action: onClick).buttonStyle(.plain)
+                } else {
+                    Text(status.text).lineLimit(1)
+                }
             }
             Spacer()
         }

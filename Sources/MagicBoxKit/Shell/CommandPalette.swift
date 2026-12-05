@@ -47,7 +47,8 @@ struct CommandPalette: View {
                 .padding(6)
             }
             .frame(width: 420)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .background(.thickMaterial, in: .rect(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
             .padding(.top, 70)
         }
         .onAppear { focused = true }

@@ -85,3 +85,23 @@ import Testing
         #expect(tool.detect("hello") == 0)
     }
 }
+
+@MainActor @Suite struct JSONToolModeTests {
+    @Test func treeModeNeedsValidJSON() async {
+        let model = tempModel()
+        model.text = "{oops"
+        let tool = JSONTool(model: model)
+        await model.validate()
+        tool.show(.tree)
+        #expect(tool.mode == .text)
+        model.text = #"{"a":[1]}"#
+        await model.validate()
+        tool.show(.tree)
+        #expect(tool.mode == .tree)
+        tool.selectedRow = tool.tree?.rows.last?.id
+        #expect(tool.status?.text == "路径 $.a[0]")
+        #expect(tool.actions.map(\.id) == ["copyPath", "copyValue", "copy"])
+        tool.show(.text)
+        #expect(tool.actions.map(\.id) == ["format", "minify", "copy"])
+    }
+}
