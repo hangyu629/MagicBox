@@ -62,8 +62,6 @@ func uiBenchmarks() async throws {
         print(name, "fold", d)
         d = clock.measure { _ = tool.actions; _ = tool.status }
         print(name, "status+actions", d)
-        d = clock.measure { tool.show(.tree) }
-        print(name, "tree build", d, "rows", tool.tree?.rows.count ?? 0)
         window.orderOut(nil)
     }
     let model = tempModel()

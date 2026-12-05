@@ -7,6 +7,10 @@ final class LineNumberRuler: NSRulerView {
         .foregroundColor: NSColor.tertiaryLabelColor,
     ]
 
+    private var turningLine: Int?
+    private var turn: CGFloat = 1
+    private var turnTask: Task<Void, Never>?
+
     init(scrollView: NSScrollView, editor: EditorController) {
         self.editor = editor
         super.init(scrollView: scrollView, orientation: .verticalRuler)
@@ -46,17 +50,45 @@ final class LineNumberRuler: NSRulerView {
             let line = editor.line(at: offset)
             drawLine(line, y: y, height: height)
             if editor.folding.isFoldable(line: line) {
-                drawArrow(folded: editor.folding.folded.contains(line), y: y, height: height)
+                drawArrow(line: line, folded: editor.folding.folded.contains(line), y: y, height: height)
             }
             return true
         }
     }
 
-    private func drawArrow(folded: Bool, y: CGFloat, height: CGFloat) {
-        let arrow = (folded ? "▸" : "▾") as NSString
+    func animateArrow(line: Int) {
+        turnTask?.cancel()
+        needsDisplay = true
+        guard !Motion.reduceMotion, window != nil else { return }
+        turningLine = line
+        turn = 0
+        turnTask = Task { [weak self] in
+            let clock = ContinuousClock()
+            let start = clock.now
+            while !Task.isCancelled {
+                let elapsed = (clock.now - start) / .seconds(Motion.duration)
+                guard let self else { return }
+                self.turn = min(1, CGFloat(elapsed))
+                self.needsDisplay = true
+                if elapsed >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+        }
+    }
+
+    private func drawArrow(line: Int, folded: Bool, y: CGFloat, height: CGFloat) {
+        // 以 ▾ 为基准旋转：收起时指向右
+        let arrow = "▾" as NSString
         let size = arrow.size(withAttributes: attributes)
-        arrow.draw(at: NSPoint(x: ruleThickness - size.width - 4, y: y + (height - size.height) / 2),
-                   withAttributes: attributes)
+        let progress = line == turningLine ? 1 - pow(1 - turn, 2) : 1
+        let angle = folded ? -90 * progress : -90 * (1 - progress)
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(by: ruleThickness - size.width / 2 - 4, yBy: y + height / 2)
+        transform.rotate(byDegrees: angle)
+        transform.concat()
+        arrow.draw(at: NSPoint(x: -size.width / 2, y: -size.height / 2), withAttributes: attributes)
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -66,7 +98,7 @@ final class LineNumberRuler: NSRulerView {
         let y = point.y - editor.textView.textContainerOrigin.y
         guard let fragment = manager.textLayoutFragment(for: CGPoint(x: 0, y: y)) else { return }
         let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-        editor.folding.toggle(openLine: editor.line(at: offset))
+        editor.toggleFold(openLine: editor.line(at: offset))
     }
 
     private func drawLine(_ number: Int, y: CGFloat, height: CGFloat) {

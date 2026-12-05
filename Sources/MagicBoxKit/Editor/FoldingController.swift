@@ -4,8 +4,10 @@ import JSONCore
 /// 记录哪些区域被折叠。只影响显示，不改文本。
 @MainActor final class FoldingController: NSObject, @preconcurrency NSTextContentStorageDelegate {
     private unowned let editor: EditorController
-    private var byLine: [Int: FoldRegion] = [:]
-    private(set) var folded: Set<Int> = []
+    private var byLine: [Int: FoldRegion] = [:] { didSet { updateHidden() } }
+    private(set) var folded: Set<Int> = [] { didSet { updateHidden() } }
+    /// 合并后的隐藏行段，按行号排序；按层折叠时折叠点很多，不能逐个遍历。
+    private var hidden: [ClosedRange<Int>] = []
 
     init(editor: EditorController) {
         self.editor = editor
@@ -15,10 +17,11 @@ import JSONCore
         get { byLine.values.sorted { $0.openLine < $1.openLine } }
         set {
             // 闭合行若还带着别的内容，折叠会把它一起藏掉，这种区域不提供折叠
-            byLine = [:]
-            for region in newValue where isStandaloneClose(region) && byLine[region.openLine] == nil {
-                byLine[region.openLine] = region
+            var next: [Int: FoldRegion] = [:]
+            for region in newValue where next[region.openLine] == nil && isStandaloneClose(region) {
+                next[region.openLine] = region
             }
+            byLine = next
             folded.formIntersection(byLine.keys)
         }
     }
@@ -38,11 +41,61 @@ import JSONCore
         if had { relayout() }
     }
 
-    func isHidden(line: Int) -> Bool {
-        folded.contains { open in
-            guard let region = byLine[open] else { return false }
-            return line > region.openLine && line <= region.closeLine
+    /// 保留前 level 层展开，更深的全部收起。最外层容器是第 0 层的开口，它的直接内容算第 1 层。
+    func fold(toLevel level: Int?) {
+        var next: Set<Int> = []
+        if let level {
+            var open: [Int] = [] // 外层区域的结束行
+            for region in regions {
+                while let end = open.last, region.openLine > end { open.removeLast() }
+                if open.count >= level { next.insert(region.openLine) }
+                open.append(region.closeLine)
+            }
         }
+        guard next != folded else { return }
+        folded = next
+        relayout()
+    }
+
+    /// 从 range 里去掉被收起的部分。
+    func visibleSegments(of range: NSRange) -> [NSRange] {
+        let starts = editor.lineStarts
+        var out: [NSRange] = []
+        var from = range.location
+        let end = NSMaxRange(range)
+        for lines in hidden {
+            let lower = lines.lowerBound <= starts.count ? starts[lines.lowerBound - 1] : end
+            let upper = lines.upperBound < starts.count ? starts[lines.upperBound] : end
+            if upper <= from { continue }
+            if lower >= end { break }
+            if lower > from { out.append(NSRange(location: from, length: lower - from)) }
+            from = upper
+        }
+        if from < end { out.append(NSRange(location: from, length: end - from)) }
+        return out
+    }
+
+    private func updateHidden() {
+        var out: [ClosedRange<Int>] = []
+        for open in folded.sorted() {
+            guard let region = byLine[open], region.closeLine > region.openLine else { continue }
+            let range = (region.openLine + 1)...region.closeLine
+            if let last = out.last, range.lowerBound <= last.upperBound + 1 {
+                out[out.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+            } else {
+                out.append(range)
+            }
+        }
+        hidden = out
+    }
+
+    func isHidden(line: Int) -> Bool {
+        var low = 0, high = hidden.count
+        while low < high {
+            let mid = (low + high) / 2
+            if hidden[mid].upperBound < line { low = mid + 1 } else { high = mid }
+        }
+        return low < hidden.count && hidden[low].contains(line)
     }
 
     func placeholder(forOpenLine line: Int) -> String? {
@@ -109,6 +162,7 @@ import JSONCore
         }
         manager.invalidateLayout(for: manager.documentRange)
         manager.textViewportLayoutController.layoutViewport()
+        editor.highlight()
         view.placeholders.needsDisplay = true
         view.enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }

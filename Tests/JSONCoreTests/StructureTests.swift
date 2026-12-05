@@ -10,10 +10,4 @@ import JSONCore
             FoldRegion(openLine: 2, closeLine: 5, isObject: false, count: 2),
         ])
     }
-    @Test func paths() {
-        #expect(JSONStructure.path([]) == "$")
-        #expect(JSONStructure.path([.key("tools"), .index(0)]) == "$.tools[0]")
-        #expect(JSONStructure.path([.key("a b")]) == #"$["a b"]"#)
-        #expect(JSONStructure.path([.key("1x"), .key("q\"")]) == #"$["1x"]["q\""]"#)
-    }
 }

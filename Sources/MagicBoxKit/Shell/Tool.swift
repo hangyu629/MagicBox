@@ -19,9 +19,12 @@ public struct ToolAction: Identifiable {
     public let shortcut: KeyboardShortcut?
     public let isEnabled: Bool
     public let run: @MainActor () -> Void
+    /// 非空时按钮点开成菜单。
+    public let menu: [ToolAction]
 
     public init(id: String, title: String, shortcut: KeyboardShortcut? = nil, isEnabled: Bool = true,
-                run: @escaping @MainActor () -> Void) {
+                menu: [ToolAction] = [], run: @escaping @MainActor () -> Void = {}) {
+        self.menu = menu
         self.id = id
         self.title = title
         self.shortcut = shortcut
@@ -34,11 +37,18 @@ public struct ToolStatus {
     public let isError: Bool
     public let text: String
     public let onClick: (@MainActor () -> Void)?
+    /// 状态旁的补救按钮。
+    public let fix: ToolAction?
+    /// 靠右显示的附加信息，点击执行。
+    public let detail: ToolAction?
 
-    public init(isError: Bool, text: String, onClick: (@MainActor () -> Void)? = nil) {
+    public init(isError: Bool, text: String, onClick: (@MainActor () -> Void)? = nil,
+                fix: ToolAction? = nil, detail: ToolAction? = nil) {
+        self.detail = detail
         self.isError = isError
         self.text = text
         self.onClick = onClick
+        self.fix = fix
     }
 }
 

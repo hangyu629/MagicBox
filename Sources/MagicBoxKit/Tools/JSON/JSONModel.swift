@@ -7,15 +7,21 @@ import Observation
         didSet {
             revision += 1
             document = nil
+            repaired = nil
             scheduleSave()
         }
     }
     private(set) var revision = 0
+    /// 光标位置（UTF-16），用于显示当前路径。
+    var cursor = 0
     /// 随校验在后台算好，状态栏不必每次遍历全文。
     private(set) var lineCount = 0
     private(set) var byteCount = 0
     /// nil 表示空内容或仍在解析。
     private(set) var document: Result<JSONNode, JSONParseError>?
+
+    /// 内容非法但能推断修复时的结果。
+    private(set) var repaired: String?
 
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let defaults: UserDefaults
@@ -38,14 +44,15 @@ import Observation
     func validate() async {
         let (current, source) = (revision, text)
         guard !source.isEmpty else { return }
-        let (result, lines, bytes) = await Task.detached(priority: .userInitiated) {
-            (Result { () throws(JSONParseError) in try JSONParser.parse(source) },
-             source.utf8.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 },
-             source.utf8.count)
+        let (result, lines, bytes, fix) = await Task.detached(priority: .userInitiated) {
+            let result = Result { () throws(JSONParseError) in try JSONParser.parse(source) }
+            let fix: String? = if case .failure = result { JSONRepair.suggestion(source) } else { nil }
+            return (result, source.utf8.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 }, source.utf8.count, fix)
         }.value
         guard current == revision else { return }
         (lineCount, byteCount) = (lines, bytes)
         apply(result, for: current)
+        repaired = fix
     }
 
     /// 文本在解析期间变过，则丢弃旧结果。
@@ -62,7 +69,7 @@ import Observation
         if case .success(let node) = document { node } else { nil }
     }
 
-    func formatted() -> String? { root.map { JSONFormatter.format($0, indent: indent) } }
+    func formatted() -> String? { root.map { JSONNested.format($0, indent: indent) } }
     func minified() -> String? { root.map(JSONFormatter.minify) }
 
     static func shouldAutoFormat(existing: String, selection: NSRange) -> Bool {

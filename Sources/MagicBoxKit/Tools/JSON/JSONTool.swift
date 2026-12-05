@@ -8,12 +8,7 @@ import SwiftUI
     let symbol = "curlybraces"
     let keywords = ["json", "格式化", "压缩", "format", "minify"]
 
-    enum Mode { case text, tree }
-
     let model: JSONModel
-    private(set) var mode = Mode.text
-    private(set) var tree: TreeModel?
-    var selectedRow: String?
     private(set) var justCopied = false
     @ObservationIgnored private(set) lazy var editor = EditorController(model: model)
 
@@ -33,22 +28,6 @@ import SwiftUI
 
     func makeView() -> AnyView { AnyView(JSONView(tool: self)) }
 
-    /// 结构视图只在内容合法时可进。
-    func show(_ new: Mode) {
-        if new == .tree {
-            guard let root = model.root else { return }
-            tree = TreeModel(root: root)
-            selectedRow = nil
-        }
-        mode = new
-    }
-
-    func toggle(_ id: String) { tree?.toggle(id) }
-
-    private var selection: TreeRow? {
-        mode == .tree ? tree?.rows.first { $0.id == selectedRow } : nil
-    }
-
     var actions: [ToolAction] {
         let copy = ToolAction(id: "copy", title: justCopied ? "已复制 ✓" : "复制 ⌘↩",
                               shortcut: KeyboardShortcut(.return, modifiers: .command),
@@ -56,45 +35,55 @@ import SwiftUI
             guard let self else { return }
             self.copy(self.model.text)
         }
-        if mode == .tree {
-            let row = selection
-            return [
-                ToolAction(id: "copyPath", title: "复制路径", isEnabled: row != nil) { [weak self] in
-                    if let row { self?.copy(row.path) }
-                },
-                ToolAction(id: "copyValue", title: "复制值", isEnabled: row != nil) { [weak self] in
-                    if let row { self?.copy(self?.tree?.valueText(row.id) ?? "") }
-                },
-                copy,
-            ]
-        }
         let valid = model.root != nil
         return [
             ToolAction(id: "format", title: "格式化",
                        shortcut: KeyboardShortcut("f", modifiers: [.command, .shift]), isEnabled: valid) { [weak self] in
-                self?.editor.transform { JSONFormatter.format($0, indent: $1) }
+                self?.editor.format()
             },
             ToolAction(id: "minify", title: "压缩",
                        shortcut: KeyboardShortcut("m", modifiers: [.command, .shift]), isEnabled: valid) { [weak self] in
                 self?.editor.transform { node, _ in JSONFormatter.minify(node) }
             },
+            ToolAction(id: "fold", title: "折叠", isEnabled: valid, menu: levels),
             copy,
         ]
     }
 
+    private var levels: [ToolAction] {
+        let items: [(String, String, Int?, KeyEquivalent)] = [
+            ("level1", "展开到第 1 层", 1, "1"), ("level2", "展开到第 2 层", 2, "2"),
+            ("level3", "展开到第 3 层", 3, "3"), ("levelAll", "全部展开", nil, "0"),
+        ]
+        return items.map { id, title, level, key in
+            ToolAction(id: id, title: title, shortcut: KeyboardShortcut(key, modifiers: [.command, .option])) { [weak self] in
+                self?.editor.fold(toLevel: level)
+            }
+        }
+    }
+
+    private var pathDetail: ToolAction? {
+        guard let root = model.root else { return nil }
+        let path = JSONStructure.path(at: model.cursor, in: root)
+        guard path != "$" else { return nil }
+        return ToolAction(id: "path", title: path) { [weak self] in self?.copy(path) }
+    }
+
     var status: ToolStatus? {
         guard !model.text.isEmpty else { return nil }
-        if let selection { return ToolStatus(isError: false, text: "路径 \(selection.path)") }
         switch model.document {
         case nil:
             let blank = model.text.allSatisfy(\.isWhitespace)
             return blank ? nil : ToolStatus(isError: false, text: "处理中…")
         case .success:
-            return ToolStatus(isError: false, text: "有效的 JSON · \(model.lineCount) 行 · \(Self.size(model.byteCount))")
+            return ToolStatus(isError: false, text: "有效的 JSON · \(model.lineCount) 行 · \(Self.size(model.byteCount))",
+                              detail: pathDetail)
         case .failure(let error):
-            return ToolStatus(isError: true, text: "第 \(error.line) 行第 \(error.column) 列：\(error.message)") { [weak self] in
-                self?.editor.jump(to: error.offset)
+            let fix = model.repaired == nil ? nil : ToolAction(id: "repair", title: "修复") { [weak self] in
+                self?.editor.applyRepair()
             }
+            return ToolStatus(isError: true, text: "第 \(error.line) 行第 \(error.column) 列：\(error.message)",
+                              onClick: { [weak self] in self?.editor.jump(to: error.offset) }, fix: fix)
         }
     }
 

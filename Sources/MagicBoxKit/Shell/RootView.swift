@@ -22,10 +22,11 @@ public struct RootView: View {
         }
         .overlay {
             if state.isPaletteShown {
-                CommandPalette(state: state).transition(.opacity)
+                CommandPalette(state: state)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: state.isPaletteShown)
+        .animation(reduceMotion ? nil : Motion.standard, value: state.isPaletteShown)
         .frame(minWidth: 720, minHeight: 460)
     }
 }
@@ -37,12 +38,13 @@ private struct ToolContainer: View {
         VStack(spacing: 0) {
             tool.makeView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) { EdgeFade(edge: .top, height: 14) }
+                .overlay(alignment: .bottom) { EdgeFade(edge: .bottom, height: 86) }
                 .overlay(alignment: .bottom) {
                     if !tool.actions.isEmpty {
                         ActionBar(actions: tool.actions).padding(.bottom, 14)
                     }
                 }
-            Divider()
             StatusBar(status: tool.status)
         }
     }

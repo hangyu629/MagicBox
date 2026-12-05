@@ -14,10 +14,6 @@ public struct FoldRegion: Sendable, Equatable {
     }
 }
 
-public enum PathComponent: Sendable, Equatable {
-    case key(String), index(Int)
-}
-
 public enum JSONStructure {
     /// 只返回跨行的容器，按开始位置排序。
     public static func foldRegions(of node: JSONNode, in text: String) -> [FoldRegion] {
@@ -52,22 +48,43 @@ public enum JSONStructure {
         return out
     }
 
-    public static func path(_ components: [PathComponent]) -> String {
-        components.reduce(into: "$") { out, component in
-            switch component {
-            case .index(let i):
-                out += "[\(i)]"
-            case .key(let k):
-                let plain = k.first.map { $0.isLetter || $0 == "_" || $0 == "$" } == true
-                    && k.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" }
-                if plain {
-                    out += ".\(k)"
-                } else {
-                    let escaped = k.replacingOccurrences(of: "\\", with: "\\\\")
-                        .replacingOccurrences(of: "\"", with: "\\\"")
-                    out += "[\"\(escaped)\"]"
-                }
+    /// 把带引号的原始写法解码成实际内容。
+    public static func decodeString(_ raw: String) -> String? {
+        guard raw.contains("\\") else { return String(raw.dropFirst().dropLast()) }
+        return (try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed)) as? String
+    }
+
+    /// 光标位置（UTF-16 偏移）所在节点的 JSONPath。
+    public static func path(at offset: Int, in root: JSONNode) -> String {
+        var out = "$"
+        var node = root
+        while true {
+            switch node.kind {
+            case .object(let members):
+                guard let member = members.first(where: {
+                    offset >= $0.keyRange.lowerBound && offset <= $0.value.range.upperBound
+                }) else { return out }
+                let key = decodeString(member.key) ?? String(member.key.dropFirst().dropLast())
+                out += component(key)
+                node = member.value
+            case .array(let items):
+                guard let index = items.firstIndex(where: {
+                    offset >= $0.range.lowerBound && offset <= $0.range.upperBound
+                }) else { return out }
+                out += "[\(index)]"
+                node = items[index]
+            default:
+                return out
             }
         }
+    }
+
+    private static func component(_ key: String) -> String {
+        let plain = key.first.map { $0.isLetter || $0 == "_" || $0 == "$" } == true
+            && key.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" }
+        if plain { return ".\(key)" }
+        let escaped = key.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "[\"\(escaped)\"]"
     }
 }

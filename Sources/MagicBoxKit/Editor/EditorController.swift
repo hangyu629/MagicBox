@@ -13,6 +13,7 @@ import JSONCore
     private var errorOffset: Int?
     private(set) var refreshTask: Task<Void, Never>?
     private(set) var folding: FoldingController!
+    private(set) var find: FindController!
     private var ruler: LineNumberRuler!
 
     init(model: JSONModel) {
@@ -22,6 +23,8 @@ import JSONCore
         super.init()
         textView.configure()
         folding = FoldingController(editor: self)
+        find = FindController(editor: self)
+        textView.onFind = { [weak self] in self?.perform($0) }
         textView.textContentStorage?.delegate = folding
         textView.folding = folding
         textView.lineStart = { [weak self] line in
@@ -33,7 +36,7 @@ import JSONCore
         scrollView.drawsBackground = false
         // 最后几行要能滚到悬浮操作条上方
         scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 64, right: 0)
+        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 84, right: 0)
         ruler = LineNumberRuler(scrollView: scrollView, editor: self)
         scrollView.verticalRulerView = ruler
         scrollView.hasVerticalRuler = true
@@ -66,7 +69,7 @@ import JSONCore
         guard auto else { return Task {} }
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
-        return transform { JSONFormatter.format($0, indent: $1) }
+        return format()
     }
 
     private static let largePaste = 100_000
@@ -78,7 +81,7 @@ import JSONCore
         textView.isEditable = false
         return Task {
             let formatted = await Task.detached(priority: .userInitiated) {
-                (try? JSONParser.parse(raw)).map { JSONFormatter.format($0, indent: indent) }
+                (try? JSONParser.parse(raw)).map { JSONNested.format($0, indent: indent) }
             }.value
             textView.isEditable = true
             guard let formatted, formatted != raw else {
@@ -126,12 +129,91 @@ import JSONCore
                 (try? JSONParser.parse(source)).map { convert($0, indent) }
             }.value
             guard let output, output != source, revision == model.revision, !textView.hasMarkedText() else { return }
+            Motion.crossfade(scrollView, bytes: output.utf8.count)
             replace(NSRange(location: 0, length: source.utf16.count), with: output)
             textView.setSelectedRange(NSRange(location: 0, length: 0))
         }
     }
 
-    private func replace(_ range: NSRange, with string: String) {
+    /// 格式化，嵌套 JSON 一并展开。
+    @discardableResult
+    func format() -> Task<Void, Never> {
+        transform { JSONNested.format($0, indent: $1) }
+    }
+
+    /// 修复并格式化，算一步撤销。
+    @discardableResult
+    func applyRepair() -> Task<Void, Never> {
+        guard let json = model.repaired else { return Task {} }
+        let (revision, source, indent) = (model.revision, model.text, model.indent)
+        return Task {
+            let output = await Task.detached(priority: .userInitiated) {
+                (try? JSONParser.parse(json)).map { JSONNested.format($0, indent: indent) }
+            }.value
+            guard let output, output != source, revision == model.revision, !textView.hasMarkedText() else { return }
+            Motion.crossfade(scrollView, bytes: output.utf8.count)
+            replaceAll(with: output)
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+        }
+    }
+
+    /// 展开到第几层；nil 表示全部展开。
+    func fold(toLevel level: Int?) {
+        Motion.crossfade(scrollView, bytes: model.byteCount)
+        folding.fold(toLevel: level)
+    }
+
+    /// 行号旁的折叠开关：内容淡入淡出，箭头旋转。
+    func toggleFold(openLine: Int) {
+        guard folding.isFoldable(line: openLine) else { return }
+        Motion.crossfade(scrollView, bytes: model.byteCount)
+        folding.toggle(openLine: openLine)
+        ruler.animateArrow(line: openLine)
+    }
+
+    /// 整篇改写，算一步撤销。大内容绕开 insertText，手工记撤销。
+    func replaceAll(with output: String) {
+        let source = model.text
+        guard output.utf8.count > Self.largePaste else {
+            replace(NSRange(location: 0, length: source.utf16.count), with: output)
+            return
+        }
+        textView.breakUndoCoalescing()
+        undoManager.beginUndoGrouping()
+        registerRestore(source, redo: output)
+        undoManager.endUndoGrouping()
+        setWholeText(output)
+    }
+
+    private func perform(_ action: NSTextFinder.Action) {
+        switch action {
+        case .showFindInterface: find.open(replace: false)
+        case .showReplaceInterface: find.open(replace: true)
+        case .nextMatch: find.next()
+        case .previousMatch: find.previous()
+        case .hideFindInterface: find.close()
+        case .setSearchString:
+            let selected = (textView.string as NSString).substring(with: textView.selectedRange())
+            if !selected.isEmpty { find.query = selected }
+        default: break
+        }
+    }
+
+    /// 把匹配处滚到视口中部，避开上下的悬浮控件。
+    func scrollToCenter(_ range: NSRange) {
+        folding.reveal(range.location)
+        textView.scrollRangeToVisible(range)
+        guard let manager = textView.textLayoutManager, let content = manager.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: range.location),
+              let fragment = manager.textLayoutFragment(for: location) else { return }
+        let clip = scrollView.contentView
+        let y = fragment.layoutFragmentFrame.midY + textView.textContainerOrigin.y - clip.bounds.height / 2
+        let limit = max(0, textView.frame.height + scrollView.contentInsets.bottom - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(0, y), limit)))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    func replace(_ range: NSRange, with string: String) {
         textView.breakUndoCoalescing()
         undoManager.beginUndoGrouping()
         textView.insertText(string, replacementRange: range)
@@ -141,6 +223,10 @@ import JSONCore
     }
 
     func textDidChange(_ notification: Notification) { sync() }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        model.cursor = textView.selectedRange().location
+    }
 
     @objc private func didUndo() { sync() }
 
@@ -158,6 +244,7 @@ import JSONCore
         errorOffset = nil
         updateLineStarts()
         scheduleRefresh()
+        find.textChanged()
     }
 
     /// 光标跳过隐藏内容；选中了藏起来的文字（查找命中）则展开。
@@ -224,8 +311,20 @@ import JSONCore
     @discardableResult
     func highlight() -> Bool {
         guard !textView.hasMarkedText(), let storage = textView.textStorage else { return false }
-        let range = visibleRange()
         storage.beginEditing()
+        // 收起的内容不占上色额度，否则折叠后面的文字会没有颜色
+        var budget = 100_000
+        for var segment in folding.visibleSegments(of: visibleRange()) where budget > 0 {
+            segment.length = min(segment.length, budget)
+            budget -= segment.length
+            color(segment, in: storage)
+        }
+        storage.endEditing()
+        ruler.needsDisplay = true
+        return true
+    }
+
+    private func color(_ range: NSRange, in storage: NSTextStorage) {
         storage.setAttributes(CodeTextView.baseAttributes, range: range)
         var low = 0, high = tokens.count
         while low < high {
@@ -243,25 +342,51 @@ import JSONCore
                 for: NSRange(location: min(errorOffset, storage.length - 1), length: 0))
             storage.addAttribute(.backgroundColor, value: NSColor.systemRed.withAlphaComponent(0.16),
                                  range: NSIntersectionRange(line, range))
+            // 长行里整行底色指不出位置，另外标出具体字符
+            let character = (storage.string as NSString).rangeOfComposedCharacterSequence(
+                at: min(errorOffset, storage.length - 1))
+            let marked = NSIntersectionRange(character, range)
+            if marked.length > 0 {
+                storage.addAttributes([
+                    .backgroundColor: NSColor.systemRed.withAlphaComponent(0.55),
+                    .underlineStyle: NSUnderlineStyle.thick.rawValue,
+                    .underlineColor: NSColor.systemRed,
+                ], range: marked)
+            }
         }
-        storage.endEditing()
-        ruler.needsDisplay = true
-        return true
+        markMatches(in: range, storage: storage)
     }
 
+    /// 匹配处只加底色，正文颜色保留。
+    private func markMatches(in range: NSRange, storage: NSTextStorage) {
+        let matches = find.matches
+        var low = 0, high = matches.count
+        while low < high {
+            let mid = (low + high) / 2
+            if NSMaxRange(matches[mid]) <= range.location { low = mid + 1 } else { high = mid }
+        }
+        for index in low..<matches.count {
+            if matches[index].location >= NSMaxRange(range) { break }
+            let marked = NSIntersectionRange(matches[index], range)
+            let color = index == find.current
+                ? NSColor.systemOrange.withAlphaComponent(0.6) : NSColor.systemYellow.withAlphaComponent(0.28)
+            if marked.length > 0 { storage.addAttribute(.backgroundColor, value: color, range: marked) }
+        }
+    }
+
+    /// 视口前后各留余量；整篇较小时就是全文。
     private func visibleRange() -> NSRange {
         let length = textView.textStorage?.length ?? 0
         let margin = 5_000, limit = 100_000
         guard length > limit,
               let manager = textView.textLayoutManager,
               let viewport = manager.textViewportLayoutController.viewportRange
-        else { return NSRange(location: 0, length: min(length, limit)) }
+        else { return NSRange(location: 0, length: length > limit ? limit : length) }
         let origin = manager.documentRange.location
         let start = manager.offset(from: origin, to: viewport.location)
         let end = manager.offset(from: origin, to: viewport.endLocation)
         let lower = max(0, start - margin)
-        let upper = min(length, min(end + margin, lower + limit))
-        return NSRange(location: lower, length: max(0, upper - lower))
+        return NSRange(location: lower, length: max(0, min(length, end + margin) - lower))
     }
 
     private func color(_ kind: JSONToken.Kind) -> NSColor {

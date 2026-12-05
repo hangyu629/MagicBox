@@ -3,6 +3,7 @@ import AppKit
 /// 纯文本代码编辑视图（TextKit 2），关闭一切会改动用户字符的系统特性。
 final class CodeTextView: NSTextView {
     var onPaste: ((String) -> Void)?
+    var onFind: ((NSTextFinder.Action) -> Void)?
     weak var folding: FoldingController?
     var lineStart: ((Int) -> Int?)? {
         didSet {
@@ -35,17 +36,27 @@ final class CodeTextView: NSTextView {
         isAutomaticDataDetectionEnabled = false
         isAutomaticTextCompletionEnabled = false
         smartInsertDeleteEnabled = false
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
         font = Self.codeFont
         typingAttributes = Self.baseAttributes
         textContainerInset = NSSize(width: 8, height: 12)
         drawsBackground = false
     }
 
-    override func showFindIndicator(for range: NSRange) {
-        folding?.reveal(range.location)
-        super.showFindIndicator(for: range)
+    // 系统查找栏换成自己的：菜单里的查找命令都转给 onFind
+    override func performTextFinderAction(_ sender: Any?) { forwardFind(sender) }
+    override func performFindPanelAction(_ sender: Any?) { forwardFind(sender) }
+
+    private func forwardFind(_ sender: Any?) {
+        guard let tag = (sender as? NSValidatedUserInterfaceItem)?.tag,
+              let action = NSTextFinder.Action(rawValue: tag) else { return }
+        onFind?(action)
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(performTextFinderAction(_:)) || item.action == #selector(performFindPanelAction(_:)) {
+            return true
+        }
+        return super.validateUserInterfaceItem(item)
     }
 
     override func paste(_ sender: Any?) {
@@ -68,7 +79,12 @@ final class FoldPlaceholderView: NSView {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: CodeTextView.codeFont, .foregroundColor: NSColor.tertiaryLabelColor,
         ]
-        for line in folding.folded {
+        // 只画视口内、且本身没被外层收起的占位
+        let viewport = manager.textViewportLayoutController.viewportRange
+        for line in folding.folded where !folding.isHidden(line: line) {
+            if let viewport, let offset = owner.lineStart?(line),
+               let location = content.location(content.documentRange.location, offsetBy: offset),
+               !viewport.contains(location) { continue }
             guard let text = folding.placeholder(forOpenLine: line), let offset = owner.lineStart?(line),
                   let location = content.location(content.documentRange.location, offsetBy: offset),
                   let fragment = manager.textLayoutFragment(for: location),

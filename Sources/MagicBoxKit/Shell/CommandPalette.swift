@@ -5,6 +5,7 @@ struct CommandPalette: View {
     @State private var query = ""
     @State private var index = 0
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var results: [any Tool] { searchTools(query, in: state.tools) }
 
@@ -45,9 +46,12 @@ struct CommandPalette: View {
                     }
                 }
                 .padding(6)
+                .animation(reduceMotion ? nil : Motion.quick, value: index)
             }
             .frame(width: 420)
-            .background(.thickMaterial, in: .rect(cornerRadius: 16))
+            // 玻璃下垫半透明底，保证浮层盖在密集文字上仍可读
+            .background(Color(nsColor: .windowBackgroundColor).opacity(0.7), in: .rect(cornerRadius: 20))
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
             .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
             .padding(.top, 70)
         }
