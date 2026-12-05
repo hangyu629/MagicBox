@@ -11,7 +11,8 @@ import JSONCore
     private(set) var lineStarts = [0]
     private var tokens: [JSONToken] = []
     private var errorOffset: Int?
-    private var refreshTask: Task<Void, Never>?
+    private(set) var refreshTask: Task<Void, Never>?
+    private(set) var folding: FoldingController!
     private var ruler: LineNumberRuler!
 
     init(model: JSONModel) {
@@ -20,6 +21,13 @@ import JSONCore
         textView = scrollView.documentView as! CodeTextView
         super.init()
         textView.configure()
+        folding = FoldingController(editor: self)
+        textView.textContentStorage?.delegate = folding
+        textView.folding = folding
+        textView.lineStart = { [weak self] line in
+            guard let starts = self?.lineStarts, starts.indices.contains(line - 1) else { return nil }
+            return starts[line - 1]
+        }
         textView.delegate = self
         textView.onPaste = { [weak self] in _ = self?.paste($0) }
         scrollView.drawsBackground = false
@@ -90,11 +98,25 @@ import JSONCore
     private func sync() {
         // 输入法组字中不打扰
         guard !textView.hasMarkedText(), textView.string != model.text else { return }
+        folding.unfoldAll()
         model.text = textView.string
         tokens = []
         errorOffset = nil
         updateLineStarts()
         scheduleRefresh()
+    }
+
+    /// 光标跳过隐藏内容；选中了藏起来的文字（查找命中）则展开。
+    func textView(_ view: NSTextView, willChangeSelectionFromCharacterRange old: NSRange,
+                  toCharacterRange new: NSRange) -> NSRange {
+        guard let hidden = folding.hiddenRange(containing: new.location) else { return new }
+        if new.length > 0 {
+            if NSMaxRange(new) <= hidden.upperBound { folding.reveal(new.location) }
+            return new
+        }
+        let forward = new.location > old.location && hidden.upperBound < view.string.utf16.count
+            && folding.hiddenRange(containing: hidden.upperBound) == nil
+        return NSRange(location: forward ? hidden.upperBound : max(0, hidden.lowerBound - 1), length: 0)
     }
 
     // MARK: - 校验与高亮
@@ -105,9 +127,13 @@ import JSONCore
             let source = model.text
             let revision = model.revision
             await model.validate()
-            let scanned = await Task.detached { JSONTokenizer.tokens(in: source) }.value
+            let root = model.root
+            let (scanned, regions) = await Task.detached {
+                (JSONTokenizer.tokens(in: source), root.map { JSONStructure.foldRegions(of: $0, in: source) } ?? [])
+            }.value
             guard !Task.isCancelled, revision == model.revision else { return }
             tokens = scanned
+            folding.regions = regions
             if case .failure(let error) = model.document { errorOffset = error.offset } else { errorOffset = nil }
             highlight()
         }
@@ -193,6 +219,7 @@ import JSONCore
 
     func jump(to offset: Int) {
         let target = NSRange(location: min(offset, textView.string.utf16.count), length: 0)
+        folding.reveal(target.location)
         textView.window?.makeFirstResponder(textView)
         textView.setSelectedRange(target)
         textView.scrollRangeToVisible(target)
