@@ -28,6 +28,8 @@ public struct RootView: View {
         }
         .animation(reduceMotion ? nil : Motion.standard, value: state.isPaletteShown)
         .frame(minWidth: 720, minHeight: 460)
+        .containerBackground(for: .window) { WindowBackdrop() }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 }
 
@@ -38,8 +40,6 @@ private struct ToolContainer: View {
         VStack(spacing: 0) {
             tool.makeView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { EdgeFade(edge: .top, height: 14) }
-                .overlay(alignment: .bottom) { EdgeFade(edge: .bottom, height: 86) }
                 .overlay(alignment: .bottom) {
                     if !tool.actions.isEmpty {
                         ActionBar(actions: tool.actions).padding(.bottom, 14)

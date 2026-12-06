@@ -40,6 +40,7 @@ import AppKit
         scrollView.drawsBackground = false
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 84, right: 0)
+        BottomFade.attach(to: scrollView)
         textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes()))
         updateLineStarts()
 
@@ -378,7 +379,7 @@ private final class DiffRuler: NSRulerView {
             let label = String(line + 1) as NSString
             let size = label.size(withAttributes: attributes)
             let top = convert(NSPoint(x: 0, y: y), from: pane.textView).y
-            label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: top + (LineEditor.rowHeight - size.height) / 2),
+            label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: top + LineEditor.rowHeight - size.height - 1), // 与正文基线对齐
                        withAttributes: attributes)
         }
     }

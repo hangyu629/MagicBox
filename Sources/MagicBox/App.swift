@@ -20,7 +20,19 @@ struct MagicBoxApp: App {
                 }
         }
         .defaultSize(width: 960, height: 620)
-        .commands { TextEditingCommands() }
+        .commands {
+            TextEditingCommands()
+            CommandMenu("外观") {
+                Button("更透明") { adjustTransparency(1) }.keyboardShortcut("=", modifiers: [.command, .option])
+                Button("更不透明") { adjustTransparency(-1) }.keyboardShortcut("-", modifiers: [.command, .option])
+            }
+        }
         Settings { SettingsView() }
+    }
+
+    private func adjustTransparency(_ steps: Int) {
+        let key = Appearance.transparencyKey
+        let value = Appearance.stepped(UserDefaults.standard.double(forKey: key), by: steps)
+        UserDefaults.standard.set(value, forKey: key)
     }
 }

@@ -40,6 +40,7 @@ import JSONCore
         // 最后几行要能滚到悬浮操作条上方
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 84, right: 0)
+        BottomFade.attach(to: scrollView)
         ruler = LineNumberRuler(scrollView: scrollView, editor: self)
         scrollView.verticalRulerView = ruler
         scrollView.hasVerticalRuler = true
