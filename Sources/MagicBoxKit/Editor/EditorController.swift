@@ -192,6 +192,14 @@ import JSONCore
         setWholeText(output)
     }
 
+    /// 选中一段并滚到视口中部，让编辑区拿到焦点。
+    func select(_ range: NSRange) {
+        guard range.location + range.length <= textView.string.utf16.count else { return }
+        textView.window?.makeFirstResponder(textView)
+        textView.setSelectedRange(range)
+        scrollToCenter(range)
+    }
+
     /// 把匹配处滚到视口中部，避开上下的悬浮控件。
     func scrollToCenter(_ range: NSRange) {
         folding.reveal(range.location)

@@ -23,6 +23,8 @@ import Observation
     /// 内容非法但能推断修复时的结果。
     private(set) var repaired: String?
 
+    /// 校验结果更新后通知（提取面板据此重新统计）。
+    @ObservationIgnored var onValidated: (() -> Void)?
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -63,6 +65,7 @@ import Observation
         } else {
             document = result
         }
+        onValidated?()
     }
 
     var root: JSONNode? {

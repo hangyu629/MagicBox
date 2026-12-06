@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// 右上角的查找替换浮条。
+/// 右上角的查找替换浮条。（提取面板打开时让出右侧位置。）
 struct FindBarHost: View {
     let find: FindController
+    var trailingInset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -10,7 +11,7 @@ struct FindBarHost: View {
             if find.isShown {
                 FindBar(find: find)
                     .padding(.top, 8)
-                    .padding(.trailing, 18)
+                    .padding(.trailing, 18 + trailingInset)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
         }

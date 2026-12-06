@@ -79,7 +79,7 @@ public enum JSONStructure {
         }
     }
 
-    private static func component(_ key: String) -> String {
+    static func component(_ key: String) -> String {
         let plain = key.first.map { $0.isLetter || $0 == "_" || $0 == "$" } == true
             && key.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" }
         if plain { return ".\(key)" }

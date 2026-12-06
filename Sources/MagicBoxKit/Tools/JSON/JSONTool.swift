@@ -11,9 +11,11 @@ import SwiftUI
     let model: JSONModel
     private(set) var justCopied = false
     @ObservationIgnored private(set) lazy var editor = EditorController(model: model)
+    @ObservationIgnored private(set) lazy var extract = ExtractModel(model: model) { [unowned self] in editor.select($0) }
 
     init(model: JSONModel = JSONModel()) {
         self.model = model
+        model.onValidated = { [weak self] in self?.extract.refresh() }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { model.flush() }
@@ -56,6 +58,8 @@ import SwiftUI
                        shortcut: KeyboardShortcut("m", modifiers: [.command, .shift]), isEnabled: valid) { [weak self] in
                 self?.editor.transform { node, _ in JSONFormatter.minify(node) }
             },
+            ToolAction(id: "extract", title: "提取字段", shortcut: KeyboardShortcut("e", modifiers: [.command, .shift]),
+                       isEnabled: valid) { [weak self] in self?.toggleExtract() },
             ToolAction(id: "fold", title: "折叠", isEnabled: valid, menu: levels),
             copy,
         ]
@@ -78,6 +82,14 @@ import SwiftUI
         let path = JSONStructure.path(at: model.cursor, in: root)
         guard path != "$" else { return nil }
         return ToolAction(id: "path", title: path) { [weak self] in self?.copy(path) }
+    }
+
+    /// 面板开着就关；没开就打开，编辑区里选中的字段名自动填入。
+    func toggleExtract() {
+        if extract.isShown { extract.close(); return }
+        let range = editor.textView.selectedRange()
+        let selected = range.length > 0 ? (editor.textView.string as NSString).substring(with: range) : nil
+        extract.open(prefill: selected)
     }
 
     var status: ToolStatus? {
