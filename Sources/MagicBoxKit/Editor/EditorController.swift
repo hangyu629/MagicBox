@@ -23,8 +23,11 @@ import JSONCore
         super.init()
         textView.configure()
         folding = FoldingController(editor: self)
-        find = FindController(editor: self)
-        textView.onFind = { [weak self] in self?.perform($0) }
+        find = FindController(target: self)
+        textView.onFind = { [weak self] action in
+            guard let self else { return }
+            find.perform(action, selected: (textView.string as NSString).substring(with: textView.selectedRange()))
+        }
         textView.textContentStorage?.delegate = folding
         textView.folding = folding
         textView.lineStart = { [weak self] line in
@@ -183,20 +186,6 @@ import JSONCore
         registerRestore(source, redo: output)
         undoManager.endUndoGrouping()
         setWholeText(output)
-    }
-
-    private func perform(_ action: NSTextFinder.Action) {
-        switch action {
-        case .showFindInterface: find.open(replace: false)
-        case .showReplaceInterface: find.open(replace: true)
-        case .nextMatch: find.next()
-        case .previousMatch: find.previous()
-        case .hideFindInterface: find.close()
-        case .setSearchString:
-            let selected = (textView.string as NSString).substring(with: textView.selectedRange())
-            if !selected.isEmpty { find.query = selected }
-        default: break
-        }
     }
 
     /// 把匹配处滚到视口中部，避开上下的悬浮控件。
@@ -406,5 +395,20 @@ import JSONCore
         textView.setSelectedRange(target)
         textView.scrollRangeToVisible(target)
         highlight()
+    }
+}
+
+extension EditorController: FindTarget {
+    var findText: String { textView.string }
+    var findCaret: Int { textView.selectedRange().location }
+    var isComposing: Bool { textView.hasMarkedText() }
+    func replaceMatch(_ range: NSRange, with string: String) { replace(range, with: string) }
+    func replaceDocument(with output: String) { replaceAll(with: output) }
+    func showMatches() { highlight() }
+    func reveal(_ range: NSRange) { scrollToCenter(range) }
+
+    func finishFinding(at range: NSRange?) {
+        if let range { textView.setSelectedRange(range) }
+        textView.window?.makeFirstResponder(textView)
     }
 }

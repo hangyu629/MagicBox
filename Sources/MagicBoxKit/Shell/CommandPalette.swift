@@ -30,7 +30,7 @@ struct CommandPalette: View {
                 VStack(spacing: 2) {
                     ForEach(Array(results.enumerated()), id: \.element.id) { n, tool in
                         HStack {
-                            Image(systemName: tool.symbol).frame(width: 20)
+                            ToolIcon(tool: tool)
                             Text(tool.name)
                             Spacer()
                         }

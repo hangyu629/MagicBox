@@ -27,7 +27,9 @@ struct Sidebar: View {
             List(selection: $state.selectedID) {
                 ForEach(state.tools.map(\.id), id: \.self) { id in
                     if let tool = state.tools.first(where: { $0.id == id }) {
-                        Label(tool.name, systemImage: tool.symbol).tag(id as String?)
+                        Label { Text(tool.name) } icon: { ToolIcon(tool: tool) }
+                            .padding(.vertical, 2)
+                            .tag(id as String?)
                     }
                 }
             }

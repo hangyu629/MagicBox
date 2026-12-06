@@ -71,7 +71,7 @@ private struct FindBar: View {
         .padding(7)
         .frame(width: 370)
         // 玻璃下垫半透明底，保证盖在正文上仍可读
-        .background(Color(nsColor: .textBackgroundColor).opacity(0.7), in: .rect(cornerRadius: 18))
+        .background(Color(nsColor: .textBackgroundColor).opacity(0.93), in: .rect(cornerRadius: 18))
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
         .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         .animation(reduceMotion ? nil : Motion.standard, value: find.showsReplace)
