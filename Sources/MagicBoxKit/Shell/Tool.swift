@@ -12,6 +12,12 @@ import SwiftUI
     /// 显示在底部悬浮条上的动作。
     var actions: [ToolAction] { get }
     var status: ToolStatus? { get }
+    /// 从外部带内容跳转进来（如 Alfred 带剪贴板）。
+    func accept(_ text: String)
+}
+
+extension Tool {
+    public func accept(_ text: String) {}
 }
 
 public struct ToolAction: Identifiable {

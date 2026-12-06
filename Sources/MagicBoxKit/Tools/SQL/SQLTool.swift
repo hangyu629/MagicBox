@@ -19,6 +19,11 @@ import SwiftUI
         }
     }
 
+    func accept(_ text: String) {
+        editor.pane.textView.setSelectedRange(NSRange(location: 0, length: editor.pane.text.utf16.count))
+        editor.paste(text)
+    }
+
     func detect(_ text: String) -> Double {
         let first = text.split(whereSeparator: \.isWhitespace).first?.uppercased() ?? ""
         return ["SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "CREATE", "ALTER"].contains(first) ? 0.8 : 0

@@ -20,6 +20,11 @@ import SwiftUI
         }
     }
 
+    func accept(_ text: String) {
+        editor.textView.setSelectedRange(NSRange(location: 0, length: editor.textView.string.utf16.count))
+        editor.paste(text)
+    }
+
     func detect(_ text: String) -> Double {
         if (try? JSONParser.parse(text)) != nil { return 1 }
         let first = text.first { !$0.isWhitespace }

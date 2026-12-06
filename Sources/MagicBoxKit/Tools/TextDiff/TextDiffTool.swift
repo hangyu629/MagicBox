@@ -18,6 +18,11 @@ import SwiftUI
         }
     }
 
+    /// 左侧空就填左侧，否则填右侧。
+    func accept(_ text: String) {
+        (editor.left.text.isEmpty ? editor.left : editor.right).setText(text)
+    }
+
     func detect(_ text: String) -> Double { 0 }
 
     func makeView() -> AnyView { AnyView(TextDiffView(tool: self)) }
