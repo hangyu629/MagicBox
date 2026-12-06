@@ -41,6 +41,10 @@ import AppKit
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 84, right: 0)
         BottomFade.attach(to: scrollView)
+        textView.applyPaletteSelection()
+        NotificationCenter.default.addObserver(forName: Palette.didChange, object: nil, queue: .main) { [weak textView] _ in
+            MainActor.assumeIsolated { textView?.applyPaletteSelection() }
+        }
         textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes()))
         updateLineStarts()
 

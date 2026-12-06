@@ -7,6 +7,8 @@ public struct SettingsView: View {
 
     @AppStorage(Theme.key) private var theme = Theme.system.rawValue
 
+    @AppStorage(Palette.key) private var palette = Palette.standard.rawValue
+
     public init() {}
 
     public var body: some View {
@@ -21,6 +23,10 @@ public struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: theme) { Theme(stored: theme).apply() }
+                Picker("配色", selection: $palette) {
+                    ForEach(Palette.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
                 Slider(value: $transparency, in: 0...Appearance.maximum) {
                     Text("透明度 \(Int((transparency * 100).rounded()))%")
                 }

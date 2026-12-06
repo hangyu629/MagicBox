@@ -41,6 +41,9 @@ import JSONCore
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 84, right: 0)
         BottomFade.attach(to: scrollView)
+        textView.applyPaletteSelection()
+        NotificationCenter.default.addObserver(self, selector: #selector(paletteChanged),
+                                               name: Palette.didChange, object: nil)
         ruler = LineNumberRuler(scrollView: scrollView, editor: self)
         scrollView.verticalRulerView = ruler
         scrollView.hasVerticalRuler = true
@@ -380,13 +383,19 @@ import JSONCore
     }
 
     private func color(_ kind: JSONToken.Kind) -> NSColor {
-        switch kind {
-        case .key: .systemPurple
-        case .string: .systemRed
-        case .number: .systemBlue
-        case .literal: .systemOrange
-        case .punctuation: .secondaryLabelColor
+        let palette = Palette.current
+        return switch kind {
+        case .key: palette.color(.key)
+        case .string: palette.color(.string)
+        case .number: palette.color(.number)
+        case .literal: palette.color(.literal)
+        case .punctuation: palette.color(.punctuation)
         }
+    }
+
+    @objc private func paletteChanged() {
+        textView.applyPaletteSelection()
+        highlight()
     }
 
     func jump(to offset: Int) {

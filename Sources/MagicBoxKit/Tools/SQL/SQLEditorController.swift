@@ -20,6 +20,13 @@ import AppKit
                 MainActor.assumeIsolated { self?.pane.textDidChange(Notification(name: NSText.didChangeNotification)) }
             }
         }
+        NotificationCenter.default.addObserver(forName: Palette.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.pane.textView.applyPaletteSelection()
+                self?.colorize()
+            }
+        }
+        pane.textView.applyPaletteSelection()
         colorize()
     }
 
@@ -75,13 +82,14 @@ import AppKit
 
     private func colorize() {
         let tokens = (try? SQLTokenizer.tokens(in: pane.text)) ?? []
+        let palette = Palette.current
         pane.colorize(tokens.compactMap { token in
             let color: NSColor? = switch token.kind {
             // END 不是保留字，但和 CASE 成对，一起上色
-            case .word: SQLFormatter.reserved.contains(token.upper) || token.upper == "END" ? .systemPurple : nil
-            case .string: .systemRed
-            case .number: .systemBlue
-            case .comment: .secondaryLabelColor
+            case .word: SQLFormatter.reserved.contains(token.upper) || token.upper == "END" ? palette.color(.key) : nil
+            case .string: palette.color(.string)
+            case .number: palette.color(.number)
+            case .comment: palette.color(.punctuation)
             default: nil
             }
             return color.map { (token.range, $0) }

@@ -50,7 +50,8 @@ struct CommandPalette: View {
             }
             .frame(width: 420)
             // 玻璃下垫半透明底，保证浮层盖在密集文字上仍可读
-            .background(Color(nsColor: .windowBackgroundColor).opacity(0.7), in: .rect(cornerRadius: 20))
+            .background(Color(nsColor: Palette.current == .standard ? .windowBackgroundColor : Palette.current.color(.background))
+                .opacity(0.7), in: .rect(cornerRadius: 20))
             .glassEffect(.regular, in: .rect(cornerRadius: 20))
             .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
             .padding(.top, 70)

@@ -21,11 +21,12 @@ public enum Appearance {
 /// 整个窗口的底：系统模糊窗口背后的内容，上面只盖一层按透明度调节的底色。
 struct WindowBackdrop: View {
     @AppStorage(Appearance.transparencyKey) private var transparency = 0.0
+    @AppStorage(Palette.key) private var palette = Palette.standard.rawValue
     @Environment(\.accessibilityReduceTransparency) private var reduce
 
     var body: some View {
         let opacity = Appearance.backgroundOpacity(transparency: transparency, reduceTransparency: reduce)
-        Color(nsColor: .textBackgroundColor)
+        Color(nsColor: Palette(stored: palette).color(.background))
             .opacity(opacity)
             .background(TransparentWindow(blur: opacity < 1))
             .ignoresSafeArea()

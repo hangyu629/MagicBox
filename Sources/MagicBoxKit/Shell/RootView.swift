@@ -3,6 +3,7 @@ import SwiftUI
 public struct RootView: View {
     @State private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Palette.key) private var palette = Palette.standard.rawValue
 
     public init(state: AppState) {
         _state = State(initialValue: state)
@@ -28,7 +29,9 @@ public struct RootView: View {
         }
         .animation(reduceMotion ? nil : Motion.standard, value: state.isPaletteShown)
         .frame(minWidth: 720, minHeight: 460)
+        .tint(Palette(stored: palette).accent.map { Color(nsColor: $0) })
         .containerBackground(for: .window) { WindowBackdrop() }
+        .onChange(of: palette) { NotificationCenter.default.post(name: Palette.didChange, object: nil) }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 }
