@@ -15,7 +15,7 @@ import Testing
         return (editor, model)
     }
 
-    private func background(_ pane: DiffPane, _ at: Int) -> Any? {
+    private func background(_ pane: LineEditor, _ at: Int) -> Any? {
         pane.textView.textStorage!.attribute(.backgroundColor, at: at, effectiveRange: nil)
     }
 

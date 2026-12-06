@@ -3,8 +3,8 @@ import AppKit
 /// 连接两侧编辑区和模型：重新对比、同步滚动、在差异间跳转。
 @MainActor final class DiffEditorController: NSObject {
     let model: DiffModel
-    let left: DiffPane
-    let right: DiffPane
+    let left: LineEditor
+    let right: LineEditor
     let view: NSStackView
     private(set) var current: Int?
     private(set) var find: FindController!
@@ -14,8 +14,8 @@ import AppKit
 
     init(model: DiffModel) {
         self.model = model
-        left = DiffPane(text: model.left)
-        right = DiffPane(text: model.right)
+        left = LineEditor(text: model.left)
+        right = LineEditor(text: model.right)
         let divider = NSBox()
         divider.boxType = .separator
         view = NSStackView(views: [left.scrollView, divider, right.scrollView])
@@ -69,7 +69,7 @@ import AppKit
                 let result = DiffEngine.compare(a, b, ignoreWhitespace: ignore)
                 var inline: (left: [Int: [Range<Int>]], right: [Int: [Range<Int>]]) = ([:], [:])
                 // 差异极多时只标整行
-                let leftLines = DiffPane.lines(a), rightLines = DiffPane.lines(b)
+                let leftLines = LineEditor.lines(a), rightLines = LineEditor.lines(b)
                 if result.changed <= 2_000 {
                     for row in result.rows where row.kind == .changed {
                         let parts = DiffEngine.inline(leftLines[row.left!], rightLines[row.right!])
@@ -110,7 +110,7 @@ import AppKit
         }
         func height(_ heights: [CGFloat], _ line: Int?) -> CGFloat {
             guard let line else { return 0 }
-            return heights.indices.contains(line) ? heights[line] : DiffPane.rowHeight
+            return heights.indices.contains(line) ? heights[line] : LineEditor.rowHeight
         }
         var a = Side(), b = Side()
         for row in rows {
@@ -177,7 +177,7 @@ extension DiffEditorController: FindTarget {
     private static let separator = "\0"
     private var rightStart: Int { left.text.utf16.count + 1 }
 
-    private func locate(_ range: NSRange) -> (DiffPane, NSRange) {
+    private func locate(_ range: NSRange) -> (LineEditor, NSRange) {
         range.location < rightStart
             ? (left, range)
             : (right, NSRange(location: range.location - rightStart, length: range.length))

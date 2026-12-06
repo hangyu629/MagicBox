@@ -1,7 +1,7 @@
 import AppKit
 
-/// 一侧的编辑区。自动换行、行高固定，两侧对齐靠段落间距插空位，不改文本。
-@MainActor final class DiffPane: NSObject, NSTextViewDelegate {
+/// 带行号、自动换行、行高固定的纯文本编辑区。Text Diff 用段落间距插空位做对齐；SQL 工具只用编辑和上色。
+@MainActor final class LineEditor: NSObject, NSTextViewDelegate {
     static let rowHeight: CGFloat = 20
 
     let scrollView: NSScrollView
@@ -195,6 +195,31 @@ import AppKit
         ruler.needsDisplay = true
     }
 
+    /// 按给定范围上色，其余为正文色。spans 须按位置排序且不重叠。
+    /// 只改和现状不同的部分：整篇重设会让全文重新排版。
+    func colorize(_ spans: [(Range<Int>, NSColor)]) {
+        guard !textView.hasMarkedText(), let storage = textView.textStorage else { return }
+        storage.beginEditing()
+        func paint(_ lower: Int, _ upper: Int, _ color: NSColor) {
+            let range = NSRange(location: lower, length: max(0, upper - lower))
+            guard range.length > 0, upper <= storage.length else { return }
+            var effective = NSRange()
+            let current = storage.attribute(.foregroundColor, at: lower, longestEffectiveRange: &effective,
+                                            in: range) as? NSColor
+            if current != color || effective.length != range.length {
+                storage.addAttribute(.foregroundColor, value: color, range: range)
+            }
+        }
+        var end = 0
+        for (range, color) in spans where range.upperBound <= storage.length {
+            paint(end, range.lowerBound, .labelColor)
+            paint(range.lowerBound, range.upperBound, color)
+            end = range.upperBound
+        }
+        paint(end, storage.length, .labelColor)
+        storage.endEditing()
+    }
+
     func mark(_ matches: [NSRange], current: NSRange?) {
         findMarks = matches
         currentMark = current
@@ -309,7 +334,7 @@ private final class PaddedFragment: NSTextLayoutFragment {
 
 /// 整行底色和对方多出行的空位。盖在文字上方，所以颜色要淡。
 private final class DiffOverlay: NSView {
-    weak var pane: DiffPane?
+    weak var pane: LineEditor?
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -330,9 +355,9 @@ private final class DiffOverlay: NSView {
 }
 
 private final class DiffRuler: NSRulerView {
-    private weak var pane: DiffPane?
+    private weak var pane: LineEditor?
 
-    init(scrollView: NSScrollView, pane: DiffPane) {
+    init(scrollView: NSScrollView, pane: LineEditor) {
         self.pane = pane
         super.init(scrollView: scrollView, orientation: .verticalRuler)
         clientView = scrollView.documentView
@@ -353,7 +378,7 @@ private final class DiffRuler: NSRulerView {
             let label = String(line + 1) as NSString
             let size = label.size(withAttributes: attributes)
             let top = convert(NSPoint(x: 0, y: y), from: pane.textView).y
-            label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: top + (DiffPane.rowHeight - size.height) / 2),
+            label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: top + (LineEditor.rowHeight - size.height) / 2),
                        withAttributes: attributes)
         }
     }

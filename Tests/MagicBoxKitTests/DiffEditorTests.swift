@@ -57,7 +57,7 @@ private let alignmentCases: [(String, String)] = [
         let (tool, window) = await make(long + "\nz", long + "\nz")
         let pane = tool.editor.left
         #expect(pane.lineStarts.count == 2)
-        #expect(pane.lineTop(1) >= DiffPane.rowHeight * 2)
+        #expect(pane.lineTop(1) >= LineEditor.rowHeight * 2)
         #expect(pane.textView.frame.width <= pane.scrollView.contentView.bounds.width + 1)
         window.setContentSize(NSSize(width: 500, height: 600))
         window.layoutIfNeeded()
