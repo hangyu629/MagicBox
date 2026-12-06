@@ -26,7 +26,13 @@ import SwiftUI
     }
 
     func detect(_ text: String) -> Double {
-        if (try? JSONParser.parse(text)) != nil { return 1 }
+        // 单个数字、字符串虽然合法，但多半不是想当 JSON 看
+        if let node = try? JSONParser.parse(text) {
+            switch node.kind {
+            case .object, .array: return 1
+            default: return 0.1
+            }
+        }
         let first = text.first { !$0.isWhitespace }
         return first == "{" || first == "[" ? 0.5 : 0
     }

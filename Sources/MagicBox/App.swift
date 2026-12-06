@@ -13,10 +13,7 @@ struct MagicBoxApp: App {
                 }
                 .onAppear {
                     AlfredList.write(state.tools)
-                    // 仅供验收截图：启动参数 -debugAppearance dark|light
-                    if let name = UserDefaults.standard.string(forKey: "debugAppearance") {
-                        NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
-                    }
+                    Theme(stored: UserDefaults.standard.string(forKey: Theme.key)).apply()
                 }
         }
         .defaultSize(width: 960, height: 620)

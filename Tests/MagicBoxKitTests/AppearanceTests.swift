@@ -17,3 +17,12 @@ import Testing
         #expect(Appearance.backgroundOpacity(transparency: 0.6, reduceTransparency: true) == 1)
     }
 }
+
+@Suite struct ThemeTests {
+    @Test func mapsStoredValueToAppearance() {
+        #expect(Theme(stored: nil) == .system && Theme(stored: "junk") == .system)
+        #expect(Theme.system.appearanceName == nil)
+        #expect(Theme(stored: "dark").appearanceName == .darkAqua)
+        #expect(Theme(stored: "light").appearanceName == .aqua)
+    }
+}

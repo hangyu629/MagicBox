@@ -1,19 +1,34 @@
 import AppKit
 
 extension AppState {
-    /// 处理 magicbox://工具id[?paste=1]。链接可能来自任何地方，只认已登记的工具；
-    /// 内容由应用自己读剪贴板，不经过链接。
+    /// 低于它就当认不出，不乱猜。
+    private static let confidence = 0.3
+
+    /// 处理 magicbox://工具id 与 magicbox://clipboard（识别剪贴板内容并填入对应工具）。
+    /// 链接可能来自任何地方，只认已登记的工具；内容由应用自己读剪贴板，不经过链接。
     @discardableResult
     public func open(_ url: URL, clipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }) -> Bool {
-        guard url.scheme == "magicbox", let tool = tools.first(where: { $0.id == url.host() }) else { return false }
+        guard url.scheme == "magicbox" else { return false }
+        if url.host() == "clipboard" {
+            recognise(clipboard() ?? "")
+            return true
+        }
+        guard let tool = tools.first(where: { $0.id == url.host() }) else { return false }
         selectedID = tool.id
         isPaletteShown = false
-        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
-        if query?.contains(URLQueryItem(name: "paste", value: "1")) == true,
-           let text = clipboard(), !text.isEmpty {
-            tool.accept(text)
-        }
         return true
+    }
+
+    private func recognise(_ text: String) {
+        let best = tools.map { ($0, $0.detect(text)) }.max { $0.1 < $1.1 }
+        guard !text.isEmpty, let (tool, score) = best, score >= Self.confidence else {
+            // 认不出就让用户自己选
+            isPaletteShown = true
+            return
+        }
+        selectedID = tool.id
+        isPaletteShown = false
+        tool.accept(text)
     }
 }
 
@@ -22,22 +37,22 @@ public enum AlfredList {
     public static var directory: URL { URL.applicationSupportDirectory.appending(path: "MagicBox") }
 
     @MainActor static func data(for tools: [any Tool], iconsIn folder: URL = directory.appending(path: "icons")) -> Data {
-        let items: [[String: Any]] = tools.flatMap { tool in
-            [("", tool.name, "打开"), ("?paste=1", "\(tool.name)（粘贴剪贴板）", "打开并填入剪贴板内容")].map {
-                ["icon": ["path": folder.appending(path: "\(tool.id).png").path(percentEncoded: false)],
-                 "uid": tool.id + $0.0, "title": $0.1, "subtitle": $0.2, "arg": "magicbox://\(tool.id)\($0.0)",
-                 "match": ([tool.name, tool.id] + tool.keywords + ($0.0.isEmpty ? [] : ["粘贴", "paste"]))
-                    .joined(separator: " ")]
-            }
+        func item(_ id: String, _ title: String, _ subtitle: String, _ words: [String]) -> [String: Any] {
+            ["uid": id, "title": title, "subtitle": subtitle, "arg": "magicbox://\(id)",
+             "match": words.joined(separator: " "),
+             "icon": ["path": folder.appending(path: "\(id).png").path(percentEncoded: false)]]
         }
+        let smart = item("clipboard", "智能识别剪贴板", "判断内容类型并打开对应工具",
+                         ["智能", "识别", "剪贴板", "clipboard", "paste", "粘贴"])
+        let items = [smart] + tools.map { item($0.id, $0.name, "打开", [$0.name, $0.id] + $0.keywords) }
         return (try? JSONSerialization.data(withJSONObject: ["items": items], options: [.sortedKeys])) ?? Data()
     }
 
     @MainActor public static func write(_ tools: [any Tool], to folder: URL = directory) {
         let icons = folder.appending(path: "icons")
         try? FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
-        for tool in tools {
-            try? icon(symbol: tool.symbol)?.write(to: icons.appending(path: "\(tool.id).png"), options: .atomic)
+        for (id, symbol) in tools.map({ ($0.id, $0.symbol) }) + [("clipboard", "doc.on.clipboard")] {
+            try? icon(symbol: symbol)?.write(to: icons.appending(path: "\(id).png"), options: .atomic)
         }
         try? data(for: tools, iconsIn: icons).write(to: folder.appending(path: "alfred.json"), options: .atomic)
     }

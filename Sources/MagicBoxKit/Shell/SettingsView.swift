@@ -5,6 +5,8 @@ public struct SettingsView: View {
 
     @AppStorage(Appearance.transparencyKey) private var transparency = 0.0
 
+    @AppStorage(Theme.key) private var theme = Theme.system.rawValue
+
     public init() {}
 
     public var body: some View {
@@ -14,6 +16,11 @@ public struct SettingsView: View {
                 Text("4 个空格").tag(4)
             }
             Section("窗口") {
+                Picker("主题", selection: $theme) {
+                    ForEach(Theme.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: theme) { Theme(stored: theme).apply() }
                 Slider(value: $transparency, in: 0...Appearance.maximum) {
                     Text("透明度 \(Int((transparency * 100).rounded()))%")
                 }

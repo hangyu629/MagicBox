@@ -24,9 +24,24 @@ import SwiftUI
         editor.paste(text)
     }
 
+    /// 只看语句骨架，免得把 "select a seat" 这类普通英文当成 SQL。
     func detect(_ text: String) -> Double {
-        let first = text.split(whereSeparator: \.isWhitespace).first?.uppercased() ?? ""
-        return ["SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "CREATE", "ALTER"].contains(first) ? 0.8 : 0
+        let tokens = (try? SQLTokenizer.tokens(in: String(text.prefix(20_000)))) ?? []
+        let words = tokens.filter { $0.kind != .comment }.map { $0.kind == .number ? "#" : $0.upper }
+        guard let first = words.first, words.count > 1 else { return 0 }
+        let second = words[1]
+        let matches = switch first {
+        case "SELECT": words.contains("FROM") || second == "#"
+        case "WITH": words.contains("SELECT") && words.contains("AS")
+        case "UPDATE": words.contains("SET")
+        case "INSERT", "REPLACE": second == "INTO"
+        case "DELETE": second == "FROM"
+        case "CREATE", "ALTER", "DROP": ["TABLE", "INDEX", "VIEW", "DATABASE", "UNIQUE", "TEMPORARY"].contains(second)
+        case "SHOW": ["TABLES", "DATABASES", "CREATE", "COLUMNS", "INDEX", "PROCESSLIST"].contains(second)
+        case "EXPLAIN": second == "SELECT"
+        default: false
+        }
+        return matches ? 0.85 : 0
     }
 
     func makeView() -> AnyView { AnyView(SQLView(tool: self)) }

@@ -22,41 +22,49 @@ import Testing
         #expect(state.selectedID == "sql")
     }
 
-    @Test func pasteReplacesAndFormats() async {
-        let (state, json, sql, _) = make()
-        sql.editor.pane.undoManager.groupsByEvent = false
-        _ = state.open(URL(string: "magicbox://sql?paste=1")!, clipboard: { "select 1" })
-        #expect(sql.model.text == "SELECT\n  1")
-        _ = state.open(URL(string: "magicbox://sql?paste=1")!, clipboard: { "select 2" })
-        #expect(sql.model.text == "SELECT\n  2")
-        sql.editor.pane.undoManager.undo()
-        sql.editor.pane.undoManager.undo()
-        #expect(sql.model.text == "SELECT\n  1")
-        json.editor.undoManager.groupsByEvent = false
-        _ = state.open(URL(string: "magicbox://json?paste=1")!, clipboard: { #"{"a":1}"# })
-        for _ in 0..<100 where !json.model.text.contains("\n") { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(json.model.text == "{\n  \"a\": 1\n}")
-        // 剪贴板为空不清掉内容
-        _ = state.open(URL(string: "magicbox://sql?paste=1")!, clipboard: { "" })
-        #expect(sql.model.text == "SELECT\n  1")
+    private func allTools() -> AppState {
+        let store = { UserDefaults(suiteName: "test.\(UUID().uuidString)")! }
+        return AppState(tools: [JSONTool(model: tempModel()), SQLTool(model: tempSQLModel()),
+                                TextDiffTool(model: tempDiffModel()), TimestampTool(defaults: store()),
+                                HashTool(defaults: store()), CodecTool(defaults: store()), URLTool(defaults: store())],
+                        defaults: store())
     }
 
-    @Test func diffFillsLeftThenRight() {
-        let (state, _, _, diff) = make()
-        let url = URL(string: "magicbox://text-diff?paste=1")!
-        _ = state.open(url, clipboard: { "a" })
-        _ = state.open(url, clipboard: { "b" })
-        #expect(diff.model.left == "a" && diff.model.right == "b")
+    @Test(arguments: [
+        (#"{"a":1}"#, "json"), ("[1,2]", "json"), (#"{"d":"{"a":1}"}"#, "json"), (#"{\"a\":1}"#, "json"),
+        ("{oops", "json"),
+        ("select * from t where id = 1", "sql"), ("-- c\nUPDATE t SET a=1", "sql"), ("insert into t values (1)", "sql"),
+        ("1796325420", "timestamp"), ("1796325420123", "timestamp"), ("2026-12-03 19:17:00", "timestamp"),
+        ("https://a.com/p?x=1", "url"),
+        ("https%3A%2F%2Fa.com", "codec"), ("5L2g5aW977yM5LiW55WM", "codec"), ("a\\u4e2d", "codec"),
+    ])
+    func recognises(text: String, tool: String) {
+        let state = allTools()
+        #expect(state.open(URL(string: "magicbox://clipboard")!, clipboard: { text }))
+        #expect(state.selectedID == tool, "\(text) → \(state.selectedID ?? "-")")
     }
 
-    @Test func alfredListCoversEveryTool() throws {
+    @Test(arguments: ["hello world", "Update the document today", "select a seat", "42", ""])
+    func unknownContentAsksInsteadOfGuessing(text: String) {
+        let state = allTools()
+        state.selectedID = "hash"
+        _ = state.open(URL(string: "magicbox://clipboard")!, clipboard: { text })
+        #expect(state.selectedID == "hash" && state.isPaletteShown)
+    }
+
+    @Test func recognisedContentIsFilledIn() {
+        let state = allTools()
+        _ = state.open(URL(string: "magicbox://clipboard")!, clipboard: { "select 1 from t" })
+        let sql = state.selected as! SQLTool
+        #expect(sql.model.text == "SELECT\n  1\nFROM t")
+    }
+
+    @Test func alfredListHasSmartItemAndOnePerTool() throws {
         let (state, _, _, _) = make()
         let object = try JSONSerialization.jsonObject(with: AlfredList.data(for: state.tools)) as! [String: Any]
         let items = object["items"] as! [[String: Any]]
-        #expect(items.map { $0["arg"] as! String } == [
-            "magicbox://json", "magicbox://json?paste=1", "magicbox://sql", "magicbox://sql?paste=1",
-            "magicbox://text-diff", "magicbox://text-diff?paste=1",
-        ])
+        #expect(items.map { $0["arg"] as! String }
+            == ["magicbox://clipboard", "magicbox://json", "magicbox://sql", "magicbox://text-diff"])
         #expect((items[2]["match"] as! String).contains("mysql"))
     }
 }

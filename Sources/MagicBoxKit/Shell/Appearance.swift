@@ -73,3 +73,34 @@ private struct TransparentWindow: NSViewRepresentable {
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ view: Probe, context: Context) { view.blur = blur }
 }
+
+/// 浅色、深色或跟随系统。
+public enum Theme: String, CaseIterable {
+    case system, light, dark
+    public static let key = "window.theme"
+
+    public init(stored: String?) {
+        self = stored.flatMap(Theme.init(rawValue:)) ?? .system
+    }
+
+    var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .light: "浅色"
+        case .dark: "深色"
+        }
+    }
+
+    var appearanceName: NSAppearance.Name? {
+        switch self {
+        case .system: nil
+        case .light: .aqua
+        case .dark: .darkAqua
+        }
+    }
+
+    /// 作用于整个应用（主窗口和设置窗口）。
+    @MainActor public func apply() {
+        NSApp.appearance = appearanceName.flatMap { NSAppearance(named: $0) }
+    }
+}
