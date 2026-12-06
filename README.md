@@ -1,6 +1,6 @@
 # MagicBox
 
-原生 macOS 开发者工具箱。纯 SwiftUI + AppKit，不引入第三方库，应用本身不联网。
+原生 macOS 开发者工具箱。纯 SwiftUI + AppKit，应用本身不联网。
 
 ![JSON 工具](docs/images/json.png)
 
@@ -15,6 +15,7 @@
 | **摘要** | MD5、SHA-1、SHA-256、SHA-512 与 HMAC，支持比对；密钥不落盘 |
 | **编解码** | URL、Base64、Unicode 转义、HTML 实体，可自动连续解码 |
 | **URL 解析** | 拆出参数表，嵌套链接可继续解析，参数复制为 JSON |
+| **格式转换** | JSON 与 YAML、CSV 双向互转 |
 
 | SQL（橄榄深色） | Text Diff（Claude 配色） |
 |---|---|
@@ -67,6 +68,14 @@ scripts/package.sh         # 生成 dmg 和 zip 到 dist/
 ```
 
 新增工具：在 `Sources/MagicBoxKit/Tools/` 下建文件夹实现 `Tool` 协议，再到 `ToolRegistry` 登记一行。
+
+## 第三方库
+
+| 库 | 用途 | 许可 |
+|---|---|---|
+| [Yams](https://github.com/jpsim/Yams) 6.3.0 | YAML 解析与生成 | MIT |
+
+首次构建会从 GitHub 下载依赖。
 
 ## 现状与限制
 

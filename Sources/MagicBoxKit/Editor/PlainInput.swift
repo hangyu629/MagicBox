@@ -3,6 +3,7 @@ import SwiftUI
 /// 不做任何字符替换的多行输入框：摘要、编解码对每个字节都敏感。
 struct PlainInput: NSViewRepresentable {
     @Binding var text: String
+    var editable = true
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PlainInput
@@ -26,6 +27,7 @@ struct PlainInput: NSViewRepresentable {
         }
         view.textContainerInset = NSSize(width: 6, height: 8)
         view.string = text
+        view.isEditable = editable
         scrollView.drawsBackground = false
         return scrollView
     }
