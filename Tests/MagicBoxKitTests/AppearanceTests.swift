@@ -26,3 +26,11 @@ import Testing
         #expect(Theme(stored: "light").appearanceName == .aqua)
     }
 }
+
+@Suite struct IconStyleTests {
+    @Test func storedValueAndResource() {
+        #expect(IconStyle(stored: nil) == .light && IconStyle(stored: "x") == .light)
+        #expect(IconStyle(stored: "dark") == .dark)
+        #expect(IconStyle.light.resource == "icon-light" && IconStyle.dark.resource == "icon-dark")
+    }
+}

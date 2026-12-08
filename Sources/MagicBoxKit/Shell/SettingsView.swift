@@ -23,6 +23,7 @@ public struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: theme) { Theme(stored: theme).apply() }
+                IconPicker()
                 Picker("配色", selection: $palette) {
                     ForEach(Palette.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                 }

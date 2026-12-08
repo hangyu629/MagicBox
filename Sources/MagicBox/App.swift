@@ -14,6 +14,7 @@ struct MagicBoxApp: App {
                 .onAppear {
                     AlfredList.write(state.tools)
                     Theme(stored: UserDefaults.standard.string(forKey: Theme.key)).apply()
+                    IconStyle(stored: UserDefaults.standard.string(forKey: IconStyle.key)).apply()
                 }
         }
         .defaultSize(width: 960, height: 620)

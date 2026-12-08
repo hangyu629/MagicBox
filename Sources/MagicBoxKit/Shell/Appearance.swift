@@ -105,3 +105,63 @@ public enum Theme: String, CaseIterable {
         NSApp.appearance = appearanceName.flatMap { NSAppearance(named: $0) }
     }
 }
+
+/// 应用图标：米白底深色标志，或反色。
+public enum IconStyle: String, CaseIterable {
+    case light, dark
+    public static let key = "app.icon"
+
+    public init(stored: String?) {
+        self = stored.flatMap(IconStyle.init(rawValue:)) ?? .light
+    }
+
+    var title: String { self == .light ? "白底黑字" : "黑底白字" }
+    var resource: String { "icon-\(rawValue)" }
+
+    var image: NSImage? {
+        Bundle.main.url(forResource: resource, withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+    }
+
+    /// 只改运行中的程序坞和切换器图标；不改应用包（那会破坏签名），所以访达里仍是默认版。
+    @MainActor public func apply() {
+        NSApp.applicationIconImage = self == .light ? nil : image
+    }
+}
+
+/// 设置里的图标选择：两张缩略图。
+struct IconPicker: View {
+    @AppStorage(IconStyle.key) private var stored = IconStyle.light.rawValue
+
+    var body: some View {
+        LabeledContent("应用图标") {
+            HStack(spacing: 14) {
+                ForEach(IconStyle.allCases, id: \.self) { style in
+                    let selected = IconStyle(stored: stored) == style
+                    Button {
+                        stored = style.rawValue
+                        style.apply()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Group {
+                                if let image = style.image {
+                                    Image(nsImage: image).resizable()
+                                } else {
+                                    RoundedRectangle(cornerRadius: 10).fill(.quaternary)
+                                }
+                            }
+                            .frame(width: 52, height: 52)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 13)
+                                    .strokeBorder(Color.accentColor, lineWidth: selected ? 2 : 0)
+                            }
+                            Text(style.title).font(.caption).foregroundStyle(selected ? .primary : .secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(style.title)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
